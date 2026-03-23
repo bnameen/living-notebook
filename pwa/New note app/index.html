@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NoteApp – Enhanced Notes</title>
+  <meta name="description" content="A beautiful rich-text note app with tags, categories, search and PWA support." />
+  <meta name="theme-color" content="#7c3aed" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<!-- ── Header ──────────────────────────────────────────────────── -->
+<header id="header">
+  <button id="btn-toggle-sidebar" class="btn-icon" title="Toggle sidebar" aria-label="Toggle sidebar">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/>
+    </svg>
+  </button>
+
+  <div id="logo">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="url(#lg)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#7c3aed"/><stop offset="100%" stop-color="#c084fc"/></linearGradient></defs>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+      <polyline points="14 2 14 8 20 8"/>
+      <line x1="16" y1="13" x2="8" y2="13"/>
+      <line x1="16" y1="17" x2="8" y2="17"/>
+      <polyline points="10 9 9 9 8 9"/>
+    </svg>
+    NoteApp
+  </div>
+
+  <div id="search-wrap">
+    <svg id="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+    </svg>
+    <input id="search" type="search" placeholder="Search notes, tags…" autocomplete="off" />
+  </div>
+
+  <div class="header-actions">
+    <button id="btn-view-grid" class="btn-icon" title="Grid view" aria-label="Grid view">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/>
+        <rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/>
+      </svg>
+    </button>
+    <button id="btn-view-list" class="btn-icon" title="List view" aria-label="List view">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/>
+        <line x1="8" y1="18" x2="21" y2="18"/>
+        <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/>
+        <line x1="3" y1="18" x2="3.01" y2="18"/>
+      </svg>
+    </button>
+    <button id="btn-new-note" class="btn-primary" aria-label="New note">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+        <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+      </svg>
+      New Note
+    </button>
+  </div>
+</header>
+
+<!-- ── App Shell ────────────────────────────────────────────────── -->
+<div id="app">
+
+  <!-- Sidebar -->
+  <aside id="sidebar">
+    <div class="sidebar-section">
+      <div class="sidebar-label">Navigation</div>
+      <div id="nav-fixed"></div>
+    </div>
+
+    <div class="sidebar-divider"></div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label" style="display:flex;align-items:center;justify-content:space-between">
+        Categories
+        <button id="btn-manage-cats" style="background:none;border:none;color:var(--text3);cursor:pointer;font-size:.75rem;font-family:inherit" title="Manage categories">+ Manage</button>
+      </div>
+      <div id="nav-categories"></div>
+    </div>
+
+    <div class="sidebar-divider"></div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">Tags</div>
+    </div>
+    <div id="sidebar-tags"></div>
+  </aside>
+
+  <!-- Main -->
+  <main id="main">
+    <div id="toolbar">
+      <span id="notes-count">0 notes</span>
+      <div class="toolbar-right">
+        <select id="sort-select" aria-label="Sort notes">
+          <option value="updated">Recently updated</option>
+          <option value="created">Newest first</option>
+          <option value="title">Title A–Z</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="notes-area">
+      <div id="notes-grid"></div>
+    </div>
+  </main>
+</div>
+
+<!-- ── Note Modal ───────────────────────────────────────────────── -->
+<div id="modal-overlay" role="dialog" aria-modal="true" aria-label="Note editor">
+  <div id="modal">
+    <div id="modal-header">
+      <input id="modal-title-input" type="text" placeholder="Note title…" autocomplete="off" />
+      <button id="btn-close-modal" class="btn-icon" title="Close" aria-label="Close modal">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="modal-body">
+      <!-- Rich text toolbar -->
+      <div id="rich-toolbar" role="toolbar" aria-label="Text formatting">
+        <button class="rich-btn" data-cmd="bold"          title="Bold (Ctrl+B)"><b>B</b></button>
+        <button class="rich-btn" data-cmd="italic"        title="Italic (Ctrl+I)"><i>I</i></button>
+        <button class="rich-btn" data-cmd="underline"     title="Underline (Ctrl+U)"><u>U</u></button>
+        <button class="rich-btn" data-cmd="strikeThrough" title="Strikethrough"><s>S</s></button>
+        <div class="rich-sep"></div>
+        <button class="rich-btn" data-cmd="formatBlock" data-val="h2" title="Heading">H</button>
+        <button class="rich-btn" data-cmd="formatBlock" data-val="blockquote" title="Quote">&ldquo;</button>
+        <div class="rich-sep"></div>
+        <button class="rich-btn" data-cmd="insertUnorderedList" title="Bullet list">• —</button>
+        <button class="rich-btn" data-cmd="insertOrderedList"   title="Numbered list">1.</button>
+        <div class="rich-sep"></div>
+        <button class="rich-btn" data-cmd="createLink"    title="Insert link">🔗</button>
+        <button class="rich-btn" data-cmd="removeFormat"  title="Clear formatting">✕</button>
+      </div>
+
+      <!-- Editor -->
+      <div id="editor" contenteditable="true" data-placeholder="Start writing…" role="textbox" aria-multiline="true" aria-label="Note content"></div>
+
+      <!-- Meta -->
+      <div id="modal-meta">
+        <div class="meta-row">
+          <span class="meta-label">Category</span>
+          <select id="category-select" aria-label="Note category"></select>
+        </div>
+        <div class="meta-row">
+          <span class="meta-label">Tags</span>
+          <div id="tags-input-wrap">
+            <input id="tag-input" type="text" placeholder="Add tag, press Enter…" autocomplete="off" maxlength="32" />
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="modal-footer">
+      <button id="pin-toggle">📌 Pin</button>
+      <button id="btn-delete-note" class="btn-danger" style="display:none">🗑️ Delete</button>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <button id="btn-cancel-note" class="btn-ghost" onclick="document.getElementById('btn-close-modal').click()">Cancel</button>
+        <button id="btn-save-note" class="btn-primary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/>
+            <polyline points="7 3 7 8 15 8"/>
+          </svg>
+          Save Note
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Category Modal ───────────────────────────────────────────── -->
+<div id="cat-modal-overlay" role="dialog" aria-modal="true" aria-label="Manage categories">
+  <div id="cat-modal">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px">
+      <h2>Manage Categories</h2>
+      <button id="btn-close-cat-modal" class="btn-icon" title="Close">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <div class="cat-form">
+      <input id="new-cat-name" type="text" placeholder="Category name…" maxlength="30" />
+      <button id="btn-add-cat" class="btn-primary" style="padding:8px 16px">Add</button>
+    </div>
+    <div class="color-pick" id="color-pick"></div>
+    <div class="sidebar-label" style="margin-bottom:10px">Existing categories</div>
+    <div id="cat-list"></div>
+  </div>
+</div>
+
+<!-- ── Toast ─────────────────────────────────────────────────────── -->
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="app.js"></script>
+</body>
+</html>

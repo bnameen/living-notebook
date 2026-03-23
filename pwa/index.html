@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+<meta name="apple-mobile-web-app-title" content="Notebook"/>
+<meta name="theme-color" content="#111108"/>
+<title>The Living Notebook</title>
+<link rel="manifest" href="manifest.json"/>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;1,500&family=Inter:wght@400;500;600;700&family=Lora:wght@400;500&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{width:100%;height:100%;height:100dvh;background:#0a0a06;overflow:hidden;font-family:'Inter',system-ui,sans-serif;color:#f5edd6;}
+::-webkit-scrollbar{width:0;}
+textarea,input,button{font-family:'Inter',system-ui,sans-serif;outline:none;}
+button{cursor:pointer;border:none;background:none;}
+canvas{touch-action:none;display:block;}
+#app{width:100%;height:100%;height:100dvh;display:flex;align-items:center;justify-content:center;}
+.phone{width:100%;max-width:430px;height:100%;background:#111108;display:flex;flex-direction:column;overflow:hidden;position:relative;}
+.screen{flex:1;display:flex;flex-direction:column;overflow:hidden;animation:fadeUp .3s ease forwards;}
+.slide-in{animation:slideIn .28s cubic-bezier(.22,1,.36,1) forwards;}
+@keyframes fadeUp{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:translateY(0);}}
+@keyframes slideIn{from{opacity:0;transform:translateX(28px);}to{opacity:1;transform:translateX(0);}}
+@keyframes spin{to{transform:rotate(360deg);}}
+@keyframes blink{0%,100%{opacity:1;}50%{opacity:.2;}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(200,169,110,.6);}70%{box-shadow:0 0 0 18px rgba(200,169,110,0);}100%{box-shadow:0 0 0 0 rgba(200,169,110,0);}}
+@keyframes cardPop{from{opacity:0;transform:scale(.96) translateY(8px);}to{opacity:1;transform:scale(1) translateY(0);}}
+@keyframes sheetUp{from{transform:translateY(100%);}to{transform:translateY(0);}}
+@keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+@keyframes flameFloat{0%,100%{transform:translateY(0);}50%{transform:translateY(-3px);}}
+@keyframes milestoneIn{from{opacity:0;transform:translateY(-20px);}to{opacity:1;transform:translateY(0);}}
+.spin{animation:spin 1s linear infinite;}
+.blink{animation:blink 1.1s ease infinite;}
+.pulse{animation:pulse 1.6s ease-out infinite;}
+.flame{animation:flameFloat 2s ease-in-out infinite;}
+.pop{animation:cardPop .36s cubic-bezier(.22,1,.36,1) both;}
+.milestone{animation:milestoneIn .4s cubic-bezier(.22,1,.36,1) forwards;}
+.overlay{position:absolute;inset:0;z-index:60;background:rgba(0,0,0,.65);backdrop-filter:blur(6px);display:flex;flex-direction:column;justify-content:flex-end;}
+.sheet{background:#252518;border-radius:24px 24px 0 0;padding:0 0 36px;max-height:85%;overflow-y:auto;animation:sheetUp .3s cubic-bezier(.22,1,.36,1);}
+.sheet-handle{display:flex;justify-content:center;padding:12px 0 4px;}
+.sheet-handle-bar{width:36px;height:4px;border-radius:2px;background:#32321e;}
+.btn-gold{background:#c8a96e;color:#111108;border:none;border-radius:14px;padding:14px;font-size:15px;font-weight:700;width:100%;display:flex;align-items:center;justify-content:center;gap:10px;transition:opacity .15s;}
+.btn-gold:disabled{background:#32321e;color:#7a7a62;}
+.btn-outline{background:none;border:1px solid #32321e;border-radius:14px;padding:14px;font-size:15px;font-weight:600;color:#7a7a62;width:100%;}
+.note-card{width:100%;background:#252518;border-radius:18px;padding:16px;border:1px solid #32321e;text-align:left;display:block;margin-bottom:12px;cursor:pointer;-webkit-user-select:none;user-select:none;}
+.tag{font-size:11px;padding:2px 8px;border-radius:20px;}
+.input-area{background:#1c1c12;border:1.5px solid #32321e;border-radius:16px;padding:16px;color:#f5edd6;font-size:16px;line-height:1.7;width:100%;transition:border-color .2s;}
+.input-area:focus{border-color:#c8a96e99;}
+input[type=range]{-webkit-appearance:none;appearance:none;height:3px;border-radius:2px;background:#32321e;width:100%;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:#c8a96e;cursor:pointer;border:2px solid #111108;}
+input[type=time]::-webkit-calendar-picker-indicator{filter:invert(1);opacity:.5;}
+details>summary{list-style:none;} details>summary::-webkit-details-marker{display:none;}
+.safe-top{height:env(safe-area-inset-top,0px);background:#111108;flex-shrink:0;}
+.safe-bot{padding-bottom:env(safe-area-inset-bottom,0px);}
+.scrollable{flex:1;overflow-y:auto;}
+</style>
+</head>
+<body>
+<div id="app"><div class="phone" id="phone">
+  <div class="safe-top"></div>
+  <div id="screen-root" style="flex:1;display:flex;flex-direction:column;overflow:hidden;"></div>
+  <div id="nav-root"></div>
+  <div id="overlay-root"></div>
+</div></div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+const S = {
+  apiKey:  localStorage.getItem('nb_api_key') || '',
+  jbKey:   localStorage.getItem('nb_jb_key')  || '',
+  jbBinId: localStorage.getItem('nb_jb_bin')  || '',
+  notes:   (() => { try { const r = JSON.parse(localStorage.getItem('nb_notes')||'[]'); return r.map(n=>({...n,createdAt:new Date(n.createdAt)})); } catch{ return []; } })(),
+  streak:  (() => { try { return JSON.parse(localStorage.getItem('nb_streak')||'{}'); } catch{ return {}; } })(),
+  screen:  'home',  // home | newnote | detail
+  activeNote: null,
+  readingId: null,
+  syncing: false,
+};
+
+// Defaults
+S.streak = { count:0, lastRead:'', longestStreak:0, totalReads:0, readDates:[], ...S.streak };
+
+const GEMINI = 'gemini-2.5-flash';
+const JB_URL = 'https://api.jsonbin.io/v3';
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const todayKey = () => new Date().toISOString().slice(0,10);
+const fmtDate  = d => {
+  const diff = Date.now() - new Date(d);
+  if(diff < 60000) return 'Just now';
+  if(diff < 3600000) return Math.floor(diff/60000)+'m ago';
+  if(diff < 86400000) return Math.floor(diff/3600000)+'h ago';
+  return new Date(d).toLocaleDateString([],{month:'short',day:'numeric'});
+};
+const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const modeInfo = {
+  text:        {icon:'📝', label:'Text',        color:'#7a7a62'},
+  voice:       {icon:'🎤', label:'Voice',       color:'#3d7a52'},
+  handwriting: {icon:'✍️',  label:'Handwriting', color:'#c8a96e'},
+  upload:      {icon:'📎', label:'Upload',      color:'#7ab0c8'},
+};
+const streakEmoji = n => n>=100?'🏆':n>=50?'🚀':n>=30?'💎':n>=14?'⚡':n>=7?'🔥':n>=3?'✨':'📖';
+
+function saveLocal() {
+  try { localStorage.setItem('nb_notes', JSON.stringify(S.notes.map(n=>({...n,createdAt:new Date(n.createdAt).toISOString()})))); } catch{}
+  try { localStorage.setItem('nb_streak', JSON.stringify(S.streak)); } catch{}
+}
+
+// ── AI calls ───────────────────────────────────────────────────────────────
+async function geminiText(systemPrompt, userText) {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI}:generateContent?key=${S.apiKey}`;
+  const r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ systemInstruction:{parts:[{text:systemPrompt}]}, contents:[{parts:[{text:userText}]}], generationConfig:{maxOutputTokens:1200,temperature:0.4} })
+  });
+  const d = await r.json();
+  if(!r.ok) throw new Error(d?.error?.message || 'AI error');
+  return d.candidates?.[0]?.content?.parts?.[0]?.text || '';
+}
+
+async function geminiVision(b64, prompt, mimeType='image/png') {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI}:generateContent?key=${S.apiKey}`;
+  const r = await fetch(url, { method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({ contents:[{parts:[{inline_data:{mime_type:mimeType,data:b64}},{text:prompt}]}], generationConfig:{maxOutputTokens:1000,temperature:0.2} })
+  });
+  const d = await r.json();
+  if(!r.ok) throw new Error(d?.error?.message || 'Vision error');
+  return d.candidates?.[0]?.content?.parts?.[0]?.text || '';
+}
+
+// ── JSONBin sync ──────────────────────────────────────────────────────────
+let syncTimer = null;
+async function jbTest(key) {
+  const r = await fetch(`${JB_URL}/b`, { method:'POST',
+    headers:{'Content-Type':'application/json','X-Master-Key':key,'X-Bin-Name':'nb-test','X-Bin-Private':'true'},
+    body: JSON.stringify({test:true}) });
+  const d = await r.json();
+  if(!r.ok) throw new Error(d.message||'Invalid key');
+  await fetch(`${JB_URL}/b/${d.metadata.id}`, {method:'DELETE',headers:{'X-Master-Key':key}}).catch(()=>{});
+}
+async function jbCreateBin(key) {
+  const r = await fetch(`${JB_URL}/b`, { method:'POST',
+    headers:{'Content-Type':'application/json','X-Master-Key':key,'X-Bin-Name':'living-notebook','X-Bin-Private':'true'},
+    body: JSON.stringify({notes:[],streak:{}}) });
+  if(!r.ok) { const d=await r.json(); throw new Error(d.message||'Could not create storage'); }
+  return (await r.json()).metadata.id;
+}
+async function jbRead(key, binId) {
+  const r = await fetch(`${JB_URL}/b/${binId}/latest`, {headers:{'X-Master-Key':key}});
+  if(!r.ok) throw new Error('Read failed');
+  return (await r.json()).record;
+}
+async function jbWrite(key, binId, data) {
+  await fetch(`${JB_URL}/b/${binId}`, { method:'PUT',
+    headers:{'Content-Type':'application/json','X-Master-Key':key},
+    body: JSON.stringify(data) });
+}
+function pushCloud(notesOverride, streakOverride) {
+  if(!S.jbKey||!S.jbBinId) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(async () => {
+    S.syncing = true; renderSyncDot();
+    try {
+      const notes = (notesOverride||S.notes).map(n => {
+        const c = {...n, createdAt: new Date(n.createdAt).toISOString()};
+        delete c.cImg; delete c.uploadFiles;
+        return c;
+      });
+      await jbWrite(S.jbKey, S.jbBinId, {notes, streak: streakOverride||S.streak});
+    } catch(e){ console.warn('Sync fail',e); }
+    S.syncing = false; renderSyncDot();
+  }, 1500);
+}
+async function pullCloud() {
+  if(!S.jbKey||!S.jbBinId) return;
+  try {
+    const cloud = await jbRead(S.jbKey, S.jbBinId);
+    if(cloud.notes?.length) {
+      const map = {};
+      S.notes.forEach(n => map[n.id]=n);
+      cloud.notes.forEach(n => map[n.id]={...n,createdAt:new Date(n.createdAt)});
+      S.notes = Object.values(map).sort((a,b)=>new Date(b.createdAt)-new Date(a.createdAt));
+      saveLocal();
+      // Refresh activeNote reference so detail screen shows latest version
+      if(S.activeNote) {
+        const refreshed = S.notes.find(n=>n.id===S.activeNote.id);
+        if(refreshed) S.activeNote = refreshed;
+      }
+    }
+    if(cloud.streak?.count > S.streak.count) {
+      S.streak = {...S.streak,...cloud.streak};
+      saveLocal();
+    }
+  } catch(e){ console.warn('Pull fail',e); }
+}
+
+// ── Streak ────────────────────────────────────────────────────────────────
+function recordRead() {
+  const today = todayKey();
+  if(S.streak.lastRead === today) return false;
+  const yest = new Date(); yest.setDate(yest.getDate()-1);
+  const yKey = yest.toISOString().slice(0,10);
+  const consec = S.streak.lastRead === yKey;
+  S.streak.count = consec ? (S.streak.count||0)+1 : 1;
+  S.streak.longestStreak = Math.max(S.streak.count, S.streak.longestStreak||0);
+  S.streak.totalReads = (S.streak.totalReads||0)+1;
+  S.streak.lastRead = today;
+  S.streak.readDates = [...(S.streak.readDates||[]).slice(-59), today];
+  saveLocal();
+  pushCloud(null, S.streak);
+  return [3,7,14,30,50,100].includes(S.streak.count) ? S.streak.count : true;
+}
+
+// ── Render helpers ─────────────────────────────────────────────────────────
+function renderSyncDot() {
+  const el = document.querySelector('.sync-dot');
+  if(!el) return;
+  if(S.syncing) { el.style.background='#ffb347'; el.title='Syncing…'; }
+  else if(S.jbKey) { el.style.background='#5aab72'; el.title='Synced'; }
+  else { el.style.display='none'; }
+}
+
+function showToast(msg, duration=4000) {
+  let t = document.querySelector('.toast-el');
+  if(t) t.remove();
+  t = document.createElement('div');
+  t.className = 'toast-el';
+  t.style.cssText = 'position:absolute;bottom:90px;left:16px;right:16px;z-index:90;background:#252518;border:1px solid #c8a96e;border-radius:16px;padding:14px 18px;font-size:14px;box-shadow:0 8px 32px rgba(0,0,0,.5);display:flex;align-items:center;gap:10px;animation:fadeUp .3s ease;';
+  t.innerHTML = `<span style="flex:1">${esc(msg)}</span><button onclick="this.parentElement.remove()" style="color:#7a7a62;font-size:18px;line-height:1;">×</button>`;
+  $('overlay-root').appendChild(t);
+  setTimeout(()=>t.remove(), duration);
+}
+
+function showOverlay(html) {
+  let o = document.querySelector('.overlay-sheet');
+  if(o) o.remove();
+  o = document.createElement('div');
+  o.className = 'overlay overlay-sheet';
+  o.innerHTML = html;
+  o.addEventListener('click', e => { if(e.target===o) closeOverlay(); });
+  $('overlay-root').appendChild(o);
+  return o;
+}
+function closeOverlay() {
+  const o = document.querySelector('.overlay-sheet');
+  if(o) o.remove();
+}
+
+// ── Navigation ─────────────────────────────────────────────────────────────
+function navigate(screen, note=null) {
+  S.screen = screen;
+  S.activeNote = note;
+  render();
+}
+
+function render() {
+  const root = $('screen-root');
+  const nav  = $('nav-root');
+
+  if(S.screen === 'home')    { root.innerHTML = homeScreen();    nav.innerHTML = bottomNav(); attachHomeEvents(); }
+  if(S.screen === 'newnote') { root.innerHTML = newNoteScreen(); nav.innerHTML = ''; attachNewNoteEvents(); }
+  if(S.screen === 'detail')  {
+    if(!S.activeNote) { S.screen='home'; root.innerHTML=homeScreen(); nav.innerHTML=bottomNav(); attachHomeEvents(); return; }
+    root.innerHTML = detailScreen(); nav.innerHTML = ''; attachDetailEvents();
+  }
+  if(S.screen === 'onboard') { root.innerHTML = onboardScreen(); nav.innerHTML = ''; attachOnboardEvents(); }
+  if(S.screen === 'sync')    { root.innerHTML = syncScreen();    nav.innerHTML = ''; attachSyncEvents(); }
+}
+
+// ── Screens HTML ──────────────────────────────────────────────────────────
+function onboardScreen() {
+  return `<div class="screen scrollable" style="padding:32px 24px;justify-content:center;display:flex;flex-direction:column;">
+    <div style="text-align:center;margin-bottom:32px;">
+      <div style="font-size:64px;margin-bottom:16px;">📖</div>
+      <h1 style="font-family:'Playfair Display',serif;font-size:28px;font-weight:700;color:#f5edd6;margin-bottom:8px;">The Living <em style="color:#c8a96e">Notebook</em></h1>
+      <p style="font-size:14px;color:#7a7a62;line-height:1.6;">Type, speak, or handwrite your notes — AI organizes them instantly.</p>
+    </div>
+    <div style="background:#252518;border-radius:20px;padding:24px;border:1px solid #32321e;">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+        <span style="font-size:20px;">🔑</span>
+        <span style="font-size:16px;font-weight:700;">Google Gemini API Key</span>
+      </div>
+      <p style="font-size:13px;color:#7a7a62;margin-bottom:14px;line-height:1.6;">Free — no credit card needed. Get yours at <a href="https://aistudio.google.com/app/apikey" target="_blank" style="color:#c8a96e;font-weight:600;">aistudio.google.com</a></p>
+      <input id="ob-key" type="password" placeholder="AIza..." style="width:100%;background:#1c1c12;border:1.5px solid #32321e;border-radius:12px;padding:13px;color:#f5edd6;font-family:'JetBrains Mono',monospace;font-size:13px;margin-bottom:10px;transition:border-color .2s;"/>
+      <div id="ob-err" style="color:#e88;font-size:13px;margin-bottom:10px;display:none;"></div>
+      <button id="ob-btn" class="btn-gold">Get Started →</button>
+    </div>
+    <p style="font-size:11px;color:#7a7a6288;text-align:center;margin-top:14px;">Key stored only on this device.</p>
+  </div>`;
+}
+
+function syncScreen() {
+  const hasExisting = !!(S.jbKey && S.jbBinId);
+  return `<div class="screen scrollable" style="padding:24px 20px 36px;display:flex;flex-direction:column;">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-shrink:0;">
+      <button id="sync-back" style="width:40px;height:40px;border-radius:12px;background:#1c1c12;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">‹</button>
+      <div>
+        <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;">☁️ Sync Setup</div>
+        <div style="font-size:12px;color:#7a7a62;">Same key + same Bin ID = notes everywhere</div>
+      </div>
+    </div>
+
+    <!-- STEP 1: Master Key -->
+    <div style="background:#252518;border-radius:16px;padding:18px;border:1px solid #32321e;margin-bottom:14px;">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+        <div style="width:24px;height:24px;border-radius:6px;background:#c8a96e;color:#111108;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0;">1</div>
+        <span style="font-size:15px;font-weight:600;">JSONBin Master Key</span>
+      </div>
+      <p style="font-size:13px;color:#7a7a62;margin-bottom:10px;line-height:1.5;">Get a free key at <a href="https://jsonbin.io" target="_blank" style="color:#c8a96e;font-weight:600;">jsonbin.io</a> → API Keys</p>
+      <input id="sync-key" type="password" placeholder="$2b$10$..." style="width:100%;background:#1c1c12;border:1.5px solid #32321e;border-radius:12px;padding:12px;color:#f5edd6;font-family:'JetBrains Mono',monospace;font-size:12px;margin-bottom:8px;"/>
+    </div>
+
+    <!-- STEP 2: Bin ID (optional for first device, required for second) -->
+    <div style="background:#252518;border-radius:16px;padding:18px;border:1px solid #32321e;margin-bottom:14px;">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+        <div style="width:24px;height:24px;border-radius:6px;background:#7ab0c8;color:#111108;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:12px;flex-shrink:0;">2</div>
+        <span style="font-size:15px;font-weight:600;">Bin ID</span>
+        <span style="font-size:11px;color:#7a7a62;margin-left:4px;">(leave blank on first device)</span>
+      </div>
+      <p style="font-size:13px;color:#7a7a62;margin-bottom:10px;line-height:1.5;">
+        <b style="color:#f5edd6;">First device:</b> leave blank — a Bin ID will be created for you.<br/>
+        <b style="color:#f5edd6;">Other devices:</b> paste the Bin ID shown after the first device connects.
+      </p>
+      <input id="sync-binid" type="text" placeholder="Leave blank to auto-create" style="width:100%;background:#1c1c12;border:1.5px solid #32321e;border-radius:12px;padding:12px;color:#f5edd6;font-family:'JetBrains Mono',monospace;font-size:12px;"/>
+    </div>
+
+    <div id="sync-err" style="color:#e88;font-size:13px;margin-bottom:12px;display:none;line-height:1.5;padding:10px 14px;background:#c0392b18;border:1px solid #c0392b33;border-radius:10px;"></div>
+    <button id="sync-btn" class="btn-gold" style="margin-bottom:10px;">Connect &amp; Sync ☁️</button>
+    <button id="sync-skip" style="width:100%;padding:12px;border-radius:12px;color:#7a7a62;font-size:14px;background:none;border:none;">Skip — use offline</button>
+  </div>`;
+}
+
+function homeScreen() {
+  const isSynced = !!(S.jbKey && S.jbBinId);
+  const today    = todayKey();
+  const readToday= S.streak.lastRead === today;
+  const pct      = Math.min(100,(S.streak.count/(S.streak.count<7?7:S.streak.count<30?30:100))*100);
+
+  const noteCards = S.notes.length === 0
+    ? `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:50%;gap:12px;text-align:center;">
+        <span style="font-size:56px;">📖</span>
+        <p style="font-family:'Playfair Display',serif;font-size:20px;color:#f5edd688;">Empty notebook</p>
+        <p style="font-size:13px;color:#7a7a62;">Tap + to capture your first note</p>
+       </div>`
+    : S.notes.map((n,i) => {
+        const m = modeInfo[n.mode]||modeInfo.text;
+        return `<div class="pop" style="animation-delay:${i*35}ms;animation-fill-mode:both;">
+          <div class="note-card" role="button" tabindex="0" data-noteid="${n.id}">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:5px;">
+              <h3 style="font-family:'Playfair Display',serif;font-size:16px;font-weight:600;color:#f5edd6;flex:1;line-height:1.35;margin-right:8px;text-align:left;">${esc(n.title)}</h3>
+              <span style="font-size:11px;color:#7a7a62;flex-shrink:0;margin-top:2px;">${fmtDate(n.createdAt)}</span>
+            </div>
+            <p style="font-size:13px;color:#7a7a62;line-height:1.55;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;text-align:left;">${esc((n.organized||'').replace(/#{1,6}\s/g,'').replace(/•\s/g,'').slice(0,120))}</p>
+            <div style="display:flex;gap:6px;margin-top:10px;align-items:center;">
+              <span class="tag" style="color:${m.color};background:${m.color}18;">${m.icon} ${m.label}</span>
+              ${n.alarm?`<span class="tag" style="color:#c8a96e;background:#c8a96e18;">🔔 ${esc(n.alarm.time)}</span>`:''}
+              <div style="margin-left:auto;display:flex;gap:4px;">
+                <button class="note-action" data-action="read" data-noteid="${n.id}" style="width:30px;height:30px;border-radius:8px;background:#1c1c12;display:flex;align-items:center;justify-content:center;font-size:14px;" title="Read aloud">${S.readingId===n.id?'🔊':'🔈'}</button>
+                <button class="note-action" data-action="alarm" data-noteid="${n.id}" style="width:30px;height:30px;border-radius:8px;background:#1c1c12;display:flex;align-items:center;justify-content:center;font-size:14px;" title="Set alarm">${n.alarm?'🔔':'🔕'}</button>
+                <button class="note-action" data-action="delete" data-noteid="${n.id}" style="width:30px;height:30px;border-radius:8px;background:#1c1c12;display:flex;align-items:center;justify-content:center;font-size:14px;" title="Delete">🗑</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+      }).join('');
+
+  return `<div class="screen" style="overflow:hidden;display:flex;flex-direction:column;">
+    <div style="padding:16px 20px 12px;flex-shrink:0;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px;">
+        <div>
+          <div style="font-size:12px;color:#7a7a62;margin-bottom:2px;">${new Date().getHours()<12?'Good morning ☀️':new Date().getHours()<17?'Good afternoon 🌤':'Good evening 🌙'} ✦</div>
+          <h1 style="font-family:'Playfair Display',serif;font-size:26px;font-weight:700;line-height:1.2;">Your <em style="color:#c8a96e;">Notebook</em></h1>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          ${!isSynced?`<button id="setup-sync-btn" style="display:flex;align-items:center;gap:5px;padding:6px 12px;border-radius:10px;background:#c8a96e18;border:1px solid #c8a96e44;color:#c8a96e;font-size:12px;font-weight:600;">☁️ Sync</button>`:''}
+          <div class="sync-dot" style="width:8px;height:8px;border-radius:50%;background:${S.syncing?'#ffb347':'#5aab72'};${!isSynced?'display:none':''};" title="${S.syncing?'Syncing':'Synced'}"></div>
+          <button id="settings-btn" style="width:38px;height:38px;border-radius:12px;background:#1c1c12;display:flex;align-items:center;justify-content:center;font-size:16px;">⚙️</button>
+        </div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;background:#1c1c12;border-radius:14px;padding:10px 14px;border:1px solid #32321e;margin-bottom:14px;">
+        <span style="font-size:16px;">🔍</span>
+        <input id="search-input" placeholder="Search notes…" style="flex:1;background:none;border:none;color:#f5edd6;font-size:14px;" value=""/>
+      </div>
+      <!-- Streak banner -->
+      <button id="streak-btn" style="width:100%;background:${readToday?'linear-gradient(135deg,#2a1f08,#1e1a08)':'#1c1c12'};border:1px solid ${readToday?'#c8692244':'#32321e'};border-radius:16px;padding:14px 16px;display:flex;align-items:center;gap:14px;margin-bottom:4px;${readToday?'box-shadow:0 0 20px rgba(200,120,30,.12);':''}">
+        <div style="width:50px;height:50px;border-radius:14px;background:${readToday?'linear-gradient(135deg,#ff8c00,#c85000)':'#252518'};border:1.5px solid ${readToday?'#ff8c0066':'#32321e'};display:flex;align-items:center;justify-content:center;font-size:24px;${readToday?'animation:flameFloat 2s ease-in-out infinite;':''}">${streakEmoji(S.streak.count)}</div>
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px;">
+            <span style="font-size:15px;font-weight:700;color:${readToday?'#ffb347':'#7a7a62'};">${S.streak.count} day streak ${readToday?'🔥':''}</span>
+            <span style="font-size:11px;color:#7a7a62;">${readToday?'✓ Done today':'Read a note →'}</span>
+          </div>
+          <div style="height:4px;background:#32321e;border-radius:2px;overflow:hidden;">
+            <div style="height:100%;width:${pct}%;border-radius:2px;background:${readToday?'linear-gradient(90deg,#ff8c00,#ffcc44)':'#44443088'};transition:width .6s;"></div>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-top:4px;">
+            <span style="font-size:10px;color:#7a7a62;">Best: ${S.streak.longestStreak}d</span>
+            <span style="font-size:10px;color:#7a7a62;">${S.streak.totalReads} total reads</span>
+          </div>
+        </div>
+      </button>
+    </div>
+    <div class="scrollable" style="padding:4px 20px 20px;" id="notes-list">${noteCards}</div>
+  </div>`;
+}
+
+function newNoteScreen() {
+  return `<div class="screen slide-in" id="newnote-root" style="overflow:hidden;display:flex;flex-direction:column;">
+    <!-- mode picker shown first via JS -->
+    <div style="display:flex;align-items:center;padding:16px 20px 12px;gap:12px;flex-shrink:0;">
+      <button id="back-btn" style="width:40px;height:40px;border-radius:12px;background:#1c1c12;display:flex;align-items:center;justify-content:center;font-size:18px;">‹</button>
+      <div id="newnote-title-area">
+        <div style="font-size:20px;font-weight:700;font-family:'Playfair Display',serif;">New Note</div>
+        <div style="font-size:12px;color:#7a7a62;">Choose how to capture</div>
+      </div>
+    </div>
+    <div class="scrollable" style="padding:8px 20px 16px;" id="newnote-body">
+      <!-- mode picker -->
+      <p style="font-size:13px;color:#7a7a62;margin-bottom:16px;">How do you want to capture this?</p>
+      ${[
+        {id:'text',       icon:'📝', label:'Type it',        desc:'Write freely — AI structures it',            color:'#7a7a62'},
+        {id:'voice',      icon:'🎤', label:'Speak it',       desc:'Talk naturally, AI transcribes & organizes', color:'#3d7a52'},
+        {id:'handwriting',icon:'✍️',  label:'Handwrite it',  desc:'Draw or write, AI reads your handwriting',   color:'#c8a96e'},
+        {id:'upload',     icon:'📎', label:'Upload notes',   desc:'Photo or scan of written/printed notes',     color:'#7ab0c8'},
+      ].map(m=>`<button class="mode-pick" data-mode="${m.id}" style="width:100%;display:flex;align-items:center;gap:16px;background:#252518;border-radius:18px;padding:18px 20px;margin-bottom:12px;border:1px solid #32321e;text-align:left;">
+        <div style="width:52px;height:52px;border-radius:14px;background:${m.color}18;border:1px solid ${m.color}44;display:flex;align-items:center;justify-content:center;font-size:24px;flex-shrink:0;">${m.icon}</div>
+        <div><div style="font-size:16px;font-weight:600;color:#f5edd6;margin-bottom:3px;">${m.label}</div><div style="font-size:13px;color:#7a7a62;">${m.desc}</div></div>
+      </button>`).join('')}
+    </div>
+  </div>`;
+}
+
+function detailScreen() {
+  const n = S.activeNote;
+  if(!n) return '';
+  const m = modeInfo[n.mode]||modeInfo.text;
+  const organized = (n.organized||'').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return `<div class="screen slide-in" style="overflow:hidden;display:flex;flex-direction:column;">
+    <div style="padding:16px 20px 12px;border-bottom:1px solid #32321e;flex-shrink:0;">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+        <button id="back-btn" style="width:38px;height:38px;border-radius:12px;background:#1c1c12;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">‹</button>
+        <h2 style="font-family:'Playfair Display',serif;font-size:18px;font-weight:700;color:#f5edd6;flex:1;line-height:1.3;">${esc(n.title)}</h2>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+        <span style="font-size:12px;color:#7a7a62;">${fmtDate(n.createdAt)}</span>
+        <span class="tag" style="color:${m.color};background:${m.color}20;">${m.icon} ${m.label}</span>
+        ${n.alarm?`<span class="tag" style="color:#c8a96e;background:#c8a96e20;">🔔 ${esc(n.alarm.time)}</span>`:''}
+        <div style="margin-left:auto;display:flex;gap:4px;">
+          <button id="detail-read" style="width:36px;height:36px;border-radius:10px;background:#1c1c12;font-size:15px;" title="Read aloud">${S.readingId===n.id?'🔊':'🔈'}</button>
+          <button id="detail-alarm" style="width:36px;height:36px;border-radius:10px;background:#1c1c12;font-size:15px;" title="Set alarm">${n.alarm?'🔔':'🔕'}</button>
+          <button id="detail-expand" style="width:36px;height:36px;border-radius:10px;background:#c8a96e22;border:1px solid #c8a96e55;font-size:15px;" title="Expand with AI">✦</button>
+          <button id="detail-edit" style="width:36px;height:36px;border-radius:10px;background:#1c1c12;font-size:15px;" title="Edit">✏️</button>
+          <button id="detail-delete" style="width:36px;height:36px;border-radius:10px;background:#1c1c12;font-size:15px;" title="Delete">🗑</button>
+        </div>
+      </div>
+    </div>
+    <div class="scrollable" style="padding:16px 20px;" id="detail-body">
+      ${n.mode==='handwriting'&&n.cImg?`<details style="margin-bottom:14px;"><summary style="font-size:12px;color:#7a7a62;cursor:pointer;letter-spacing:.06em;text-transform:uppercase;padding:6px 0;">Original Handwriting</summary><img src="${n.cImg}" style="width:100%;border-radius:10px;border:1px solid #32321e;margin-top:8px;"/></details>`:''}
+      ${n.transcribed?`<details style="margin-bottom:14px;"><summary style="font-size:12px;color:#7a7a62;cursor:pointer;letter-spacing:.06em;text-transform:uppercase;padding:6px 0;">Transcribed Text</summary><div style="margin-top:8px;padding:12px;background:#1c1c12;border-radius:10px;font-size:13px;color:#f5edd699;line-height:1.7;border-left:3px solid #c8a96e44;">${esc(n.transcribed)}</div></details>`:''}
+      ${n.mode!=='handwriting'&&!n.transcribed?`<details style="margin-bottom:14px;"><summary style="font-size:12px;color:#7a7a62;cursor:pointer;letter-spacing:.06em;text-transform:uppercase;padding:6px 0;">Original Notes</summary><div style="margin-top:8px;padding:12px;background:#1c1c12;border-radius:10px;font-size:13px;color:#f5edd688;line-height:1.7;border-left:3px solid #32321e;">${esc(n.raw||'')}</div></details>`:''}
+      <div id="detail-expand-status" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:12px;background:#c8a96e12;border:1px solid #c8a96e33;font-size:13px;color:#c8a96e;display:none;align-items:center;gap:10px;"><div style="width:16px;height:16px;border:2px solid #c8a96e44;border-top-color:#c8a96e;border-radius:50%;" class="spin"></div><span>AI is expanding your note…</span></div>
+      <div id="detail-content" style="font-size:15px;color:#e8ddc4;line-height:1.85;white-space:pre-wrap;font-family:'Lora',Georgia,serif;">${organized}</div>
+    </div>
+  </div>`;
+}
+
+function bottomNav() {
+  return `<div style="display:flex;align-items:center;justify-content:space-around;padding:10px 20px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));background:#181810;border-top:1px solid #32321e;flex-shrink:0;z-index:20;">
+    <div style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 20px;">
+      <span style="font-size:22px;">🏠</span>
+      <span style="font-size:10px;color:#c8a96e;font-weight:600;">Notes</span>
+    </div>
+    <button id="new-note-btn" style="width:56px;height:56px;border-radius:50%;background:#c8a96e;display:flex;align-items:center;justify-content:center;font-size:28px;box-shadow:0 4px 20px rgba(200,169,110,.45);transform:translateY(-10px);">+</button>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:4px 20px;opacity:.35;">
+      <span style="font-size:22px;">🔍</span>
+      <span style="font-size:10px;color:#7a7a62;font-weight:600;">Search</span>
+    </div>
+  </div>`;
+}
+
+// ── Sheet UIs ─────────────────────────────────────────────────────────────
+function alarmSheet(noteId) {
+  const n = S.notes.find(x=>x.id===noteId);
+  if(!n) return;
+  const o = showOverlay(`<div class="sheet">
+    <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
+    <div style="padding:8px 24px 0;display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <span style="font-size:17px;font-weight:700;">Set Reminder</span>
+      <button onclick="closeOverlay()" style="color:#7a7a62;font-size:20px;">×</button>
+    </div>
+    <div style="padding:0 24px;">
+      <div style="margin-bottom:14px;"><label style="display:block;font-size:11px;color:#7a7a62;margin-bottom:8px;letter-spacing:.07em;text-transform:uppercase;">Label</label>
+        <input id="alarm-label" value="${esc('Reminder: '+n.title.slice(0,28))}" style="width:100%;background:#1c1c12;border:1px solid #32321e;border-radius:12px;padding:12px 14px;color:#f5edd6;font-size:15px;"/></div>
+      <div style="margin-bottom:20px;"><label style="display:block;font-size:11px;color:#7a7a62;margin-bottom:8px;letter-spacing:.07em;text-transform:uppercase;">Time</label>
+        <input id="alarm-time" type="time" style="width:100%;background:#1c1c12;border:1px solid #32321e;border-radius:12px;padding:12px 14px;color:#f5edd6;font-family:'JetBrains Mono',monospace;font-size:22px;"/></div>
+      <button id="alarm-save" class="btn-gold" style="margin-bottom:8px;" disabled>Set Reminder</button>
+    </div>
+  </div>`);
+  o.querySelector('#alarm-time').addEventListener('input', e => {
+    o.querySelector('#alarm-save').disabled = !e.target.value;
+  });
+  o.querySelector('#alarm-save').addEventListener('click', () => {
+    const time  = o.querySelector('#alarm-time').value;
+    const label = o.querySelector('#alarm-label').value;
+    const idx   = S.notes.findIndex(x=>x.id===noteId);
+    if(idx>=0) { S.notes[idx].alarm={time,label}; saveLocal(); pushCloud(); render(); }
+    closeOverlay();
+    showToast('⏰ Reminder set for '+time);
+    scheduleAlarm(noteId, time, label);
+  });
+}
+
+const alarmTimers = {};
+function scheduleAlarm(noteId, time, label) {
+  if(alarmTimers[noteId]) clearTimeout(alarmTimers[noteId]);
+  const [h,m] = time.split(':').map(Number);
+  const now = new Date(), d = new Date(now.getFullYear(),now.getMonth(),now.getDate(),h,m,0);
+  if(d<=now) d.setDate(d.getDate()+1);
+  alarmTimers[noteId] = setTimeout(()=>{
+    showToast('🔔 '+label, 6000);
+    if(Notification.permission==='granted') new Notification('📝 Reminder',{body:label});
+    else if(Notification.permission!=='denied') Notification.requestPermission().then(p=>{ if(p==='granted') new Notification('📝 Reminder',{body:label}); });
+  }, d-now);
+}
+
+function streakSheet() {
+  const today    = todayKey();
+  const readToday= S.streak.lastRead === today;
+  const days = [];
+  for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);const k=d.toISOString().slice(0,10);days.push({k,label:'SMTWTFS'[d.getDay()],done:(S.streak.readDates||[]).includes(k)});}
+  const BADGES = [{n:3,i:'✨',l:'First Spark'},{n:7,i:'🔥',l:'On Fire'},{n:14,i:'⚡',l:'Electrified'},{n:30,i:'💎',l:'Diamond Mind'},{n:50,i:'🚀',l:'Unstoppable'},{n:100,i:'🏆',l:'Legend'}];
+  showOverlay(`<div class="sheet">
+    <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
+    <div style="padding:8px 24px 0;display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+      <span style="font-size:17px;font-weight:700;">Your Streak</span>
+      <button onclick="closeOverlay()" style="color:#7a7a62;font-size:20px;">×</button>
+    </div>
+    <div style="padding:0 24px 8px;">
+      <div style="text-align:center;margin-bottom:20px;">
+        <div style="font-size:60px;line-height:1;">${streakEmoji(S.streak.count)}</div>
+        <div style="font-family:'Playfair Display',serif;font-size:48px;font-weight:700;color:${readToday?'#ffb347':'#7a7a62'};line-height:1.1;">${S.streak.count}</div>
+        <div style="font-size:14px;color:#7a7a62;margin-top:4px;">day streak · best ${S.streak.longestStreak} days</div>
+        ${!readToday?`<div style="margin-top:10px;padding:8px 16px;border-radius:20px;background:#c0392b18;border:1px solid #c0392b33;font-size:13px;color:#e88;display:inline-block;">⚠️ Read a note today to keep your streak!</div>`:`<div style="margin-top:10px;padding:8px 16px;border-radius:20px;background:#ff8c0018;border:1px solid #ff8c0033;font-size:13px;color:#ffb347;display:inline-block;">🔥 Streak safe for today!</div>`}
+      </div>
+      <p style="font-size:11px;color:#7a7a62;letter-spacing:.06em;text-transform:uppercase;margin-bottom:10px;">This Week</p>
+      <div style="display:flex;justify-content:space-between;margin-bottom:20px;">
+        ${days.map(d=>`<div style="display:flex;flex-direction:column;align-items:center;gap:6px;">
+          <div style="width:36px;height:36px;border-radius:10px;background:${d.done?'linear-gradient(135deg,#ff8c00,#c85000)':'#1c1c12'};border:1.5px solid ${d.done?'#ff8c0066':'#32321e'};display:flex;align-items:center;justify-content:center;font-size:16px;${d.done?'box-shadow:0 2px 8px rgba(200,100,0,.3);':''}">${d.done?'🔥':'·'}</div>
+          <span style="font-size:10px;color:${d.done?'#ffb347':'#7a7a62'};font-weight:600;">${d.label}</span>
+        </div>`).join('')}
+      </div>
+      <p style="font-size:11px;color:#7a7a62;letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px;">Badges</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:8px;">
+        ${BADGES.map(b=>{const e=S.streak.longestStreak>=b.n;return`<div style="padding:12px;border-radius:12px;background:${e?'linear-gradient(135deg,#2a1f08,#1e1a08)':'#1c1c12'};border:1px solid ${e?'#c8692244':'#32321e'};display:flex;align-items:center;gap:10px;opacity:${e?1:.4};">
+          <span style="font-size:24px;">${b.i}</span>
+          <div><div style="font-size:12px;font-weight:700;color:${e?'#ffb347':'#7a7a62'};">${b.l}</div><div style="font-size:10px;color:#7a7a62;">${b.n}-day streak</div></div>
+        </div>`}).join('')}
+      </div>
+      <p style="font-size:12px;color:#7a7a62;text-align:center;margin-top:8px;">${S.streak.totalReads} total notes read 📖</p>
+    </div>
+  </div>`);
+}
+
+function settingsSheet() {
+  const isSynced = !!(S.jbKey && S.jbBinId);
+  showOverlay(`<div class="sheet">
+    <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
+    <div style="padding:8px 24px 0;display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+      <span style="font-size:17px;font-weight:700;">Settings</span>
+      <button onclick="closeOverlay()" style="color:#7a7a62;font-size:20px;">×</button>
+    </div>
+    <div style="padding:0 24px;">
+      <p style="font-size:13px;color:#7a7a62;margin-bottom:10px;">Google Gemini API key:</p>
+      <input id="set-key" type="password" value="${esc(S.apiKey)}" style="width:100%;background:#1c1c12;border:1px solid #32321e;border-radius:12px;padding:12px 14px;color:#f5edd6;font-family:'JetBrains Mono',monospace;font-size:13px;margin-bottom:10px;"/>
+      <button id="set-save" class="btn-gold" style="margin-bottom:20px;">Save Key</button>
+      <div style="border-top:1px solid #32321e;padding-top:20px;">
+        <p style="font-size:12px;color:#7a7a62;letter-spacing:.06em;text-transform:uppercase;margin-bottom:12px;">Cloud Sync</p>
+        ${isSynced
+          ?`<div style="padding:12px 14px;background:#3d7a5215;border:1px solid #3d7a5233;border-radius:12px;margin-bottom:12px;display:flex;align-items:center;gap:10px;">
+              <span style="font-size:18px;">☁️</span>
+              <div style="flex:1;min-width:0;">
+                <div style="font-size:14px;font-weight:600;color:#5aab72;margin-bottom:6px;">Sync is ON ✅</div>
+                <div style="font-size:11px;color:#7a7a62;margin-bottom:4px;letter-spacing:.05em;text-transform:uppercase;">Your Bin ID (share with other devices)</div>
+                <div id="settings-bin-id" style="font-family:'JetBrains Mono',monospace;font-size:11px;color:#c8a96e;word-break:break-all;line-height:1.6;background:#111108;padding:8px 10px;border-radius:8px;border:1px solid #c8a96e33;">${S.jbBinId}</div>
+              </div>
+            </div>
+            <button id="set-copy-bin" style="width:100%;padding:12px;border-radius:12px;border:1px solid #c8a96e44;background:#c8a96e12;color:#c8a96e;font-size:14px;font-weight:600;margin-bottom:8px;">📋 Copy Bin ID</button>
+            <button id="set-disconnect" style="width:100%;padding:12px;border-radius:12px;border:1px solid #c0392b44;background:#c0392b12;color:#e88;font-size:14px;font-weight:600;">Disconnect Sync</button>`
+          :`<p style="font-size:13px;color:#7a7a62;margin-bottom:12px;line-height:1.6;">Enable sync to access your notes on any device.</p>
+            <button id="set-sync" style="width:100%;padding:13px;border-radius:12px;border:1px solid #c8a96e44;background:#c8a96e12;color:#c8a96e;font-size:15px;font-weight:700;">☁️ Set Up Sync</button>`
+        }
+      </div>
+    </div>
+  </div>`);
+  const o = document.querySelector('.overlay-sheet');
+  o.querySelector('#set-save').addEventListener('click',()=>{
+    const k = o.querySelector('#set-key').value.trim();
+    if(k){ S.apiKey=k; localStorage.setItem('nb_api_key',k); showToast('✅ Key saved!'); closeOverlay(); }
+  });
+  if(isSynced) {
+    o.querySelector('#set-copy-bin').addEventListener('click',()=>{
+      navigator.clipboard.writeText(S.jbBinId).then(()=>{
+        o.querySelector('#set-copy-bin').textContent='✅ Copied!';
+        setTimeout(()=>{ const b=o.querySelector('#set-copy-bin'); if(b) b.textContent='📋 Copy Bin ID'; },2000);
+      }).catch(()=>{
+        const el=o.querySelector('#settings-bin-id');
+        const r=document.createRange(); r.selectNodeContents(el);
+        window.getSelection().removeAllRanges(); window.getSelection().addRange(r);
+      });
+    });
+    o.querySelector('#set-disconnect').addEventListener('click',()=>{
+      S.jbKey=''; S.jbBinId='';
+      localStorage.removeItem('nb_jb_key'); localStorage.removeItem('nb_jb_bin');
+      closeOverlay(); showToast('Sync disconnected.'); render();
+    });
+  } else {
+    o.querySelector('#set-sync').addEventListener('click',()=>{ closeOverlay(); navigate('sync'); });
+  }
+}
+
+// ── Input mode screens (injected into newnote-body) ───────────────────────
+let currentMode = null;
+let rawInput    = '';
+let canvasImg   = null;
+let canvasHas   = false;
+let isRecording = false;
+let recObj      = null;
+let uploadFiles = [];
+
+function switchToMode(mode) {
+  currentMode = mode;
+  rawInput = ''; canvasImg = null; canvasHas = false; uploadFiles = [];
+  const m = modeInfo[mode];
+  $('newnote-title-area').innerHTML = `<div style="font-size:17px;font-weight:700;font-family:'Playfair Display',serif;">${m.icon} ${m.label}</div><div style="font-size:12px;color:#7a7a62;">Jot freely, AI organizes</div>`;
+
+  let body = '';
+  if(mode==='text') {
+    body = `<textarea id="text-input" class="input-area" rows="10" placeholder="Just dump your thoughts here… no need for structure or perfect spelling."></textarea>`;
+  } else if(mode==='voice') {
+    body = `<div id="voice-display" style="min-height:200px;background:#1c1c12;border:1.5px solid #32321e;border-radius:16px;padding:16px;margin-bottom:20px;overflow-y:auto;">
+      <p id="voice-final" style="color:#f5edd6;font-size:15px;line-height:1.7;white-space:pre-wrap;"></p>
+      <p id="voice-interim" style="color:#7a7a6288;font-size:15px;line-height:1.7;font-style:italic;margin-top:4px;">Tap the mic and speak your notes…</p>
+    </div>
+    <div style="display:flex;flex-direction:column;align-items:center;gap:10px;">
+      <button id="mic-btn" style="width:72px;height:72px;border-radius:50%;background:#c8a96e;display:flex;align-items:center;justify-content:center;font-size:30px;">🎤</button>
+      <span id="mic-status" style="font-size:12px;color:#7a7a62;">Tap to start</span>
+    </div>`;
+  } else if(mode==='handwriting') {
+    body = `<div id="canvas-toolbar" style="display:flex;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+      <div style="display:flex;gap:2px;background:#1c1c12;border-radius:10px;padding:3px;">
+        <button class="tool-btn active-tool" data-tool="pen" style="background:#c8a96e;border:none;border-radius:8px;padding:7px 14px;color:#111108;font-size:12px;font-weight:600;">✏️ Pen</button>
+        <button class="tool-btn" data-tool="eraser" style="background:none;border:none;border-radius:8px;padding:7px 14px;color:#7a7a62;font-size:12px;font-weight:600;">⌫ Eraser</button>
+      </div>
+      <input type="range" id="pen-size" min="1" max="16" value="4" style="width:60px;"/>
+      <div id="pen-preview" style="width:10px;height:10px;border-radius:50%;background:#f5edd6;border:1px solid #32321e;flex-shrink:0;"></div>
+      ${['#f5edd6','#c8a96e','#6aab7a','#7ab0c8','#c87a8a','#ffffff'].map(c=>`<button class="color-btn" data-color="${c}" style="width:22px;height:22px;border-radius:50%;background:${c};border:2px solid #32321e;flex-shrink:0;" title="${c}"></button>`).join('')}
+      <div style="margin-left:auto;display:flex;gap:4px;">
+        <button id="undo-btn" style="padding:7px 10px;border-radius:8px;border:1px solid #32321e;color:#7a7a62;font-size:11px;background:none;">↩</button>
+        <button id="clear-btn" style="padding:7px 10px;border-radius:8px;border:1px solid #32321e;color:#7a7a62;font-size:11px;background:none;">✕</button>
+      </div>
+    </div>
+    <div id="canvas-wrap" style="border-radius:14px;overflow:hidden;border:1.5px solid #32321e;position:relative;background:#1a1a10;user-select:none;">
+      <canvas id="draw-canvas" style="width:100%;display:block;"></canvas>
+      <div id="canvas-hint" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;gap:8px;">
+        <span style="font-size:30px;opacity:.3;">✍️</span>
+        <p style="color:#7a7a6288;font-size:13px;font-style:italic;">Write your notes here</p>
+      </div>
+    </div>`;
+  } else if(mode==='upload') {
+    body = `<div id="drop-zone" style="border:2px dashed #32321e;border-radius:16px;padding:32px 20px;text-align:center;background:#1c1c12;cursor:pointer;transition:all .2s;margin-bottom:16px;">
+      <div style="font-size:40px;margin-bottom:12px;">📎</div>
+      <p style="color:#f5edd6;font-size:15px;font-weight:600;margin-bottom:6px;">Tap to upload notes</p>
+      <p style="color:#7a7a62;font-size:13px;">JPG, PNG, WEBP · max 5 files · 10MB each</p>
+      <input id="file-input" type="file" accept="image/*" multiple style="display:none;"/>
+    </div>
+    <div id="file-list"></div>`;
+  }
+
+  body += `<div id="err-box" style="margin-top:14px;padding:12px 14px;border-radius:12px;background:#c0392b18;border:1px solid #c0392b44;color:#e88;font-size:13px;line-height:1.5;display:none;"></div>
+  <div id="loading-box" style="margin-top:14px;padding:12px 16px;border-radius:12px;background:#3d7a5215;border:1px solid #3d7a5233;color:#5aab72;font-size:13px;align-items:center;gap:10px;display:none;">
+    <div style="width:18px;height:18px;border:2px solid #32321e;border-top-color:#c8a96e;border-radius:50%;" class="spin"></div>
+    <span id="loading-msg">Organizing…</span>
+  </div>`;
+
+  $('newnote-body').innerHTML = body;
+
+  // Insert sticky bottom
+  let sticky = document.getElementById('newnote-sticky');
+  if(!sticky) {
+    sticky = document.createElement('div');
+    sticky.id = 'newnote-sticky';
+    sticky.style.cssText = 'padding:12px 20px 36px;border-top:1px solid #32321e;flex-shrink:0;display:flex;gap:10px;';
+    $('newnote-root').appendChild(sticky);
+  }
+  sticky.innerHTML = `<button id="organize-btn" class="btn-gold" style="flex:2;" disabled><span>✦</span> Organize with AI</button>`;
+
+  attachModeEvents(mode);
+}
+
+function attachModeEvents(mode) {
+  if(mode==='text') {
+    const ta = $('text-input');
+    ta.addEventListener('input', ()=>{ rawInput=ta.value; updateOrganizeBtn(); });
+  }
+  if(mode==='voice') {
+    $('mic-btn').addEventListener('click', toggleVoice);
+  }
+  if(mode==='handwriting') {
+    initCanvas();
+  }
+  if(mode==='upload') {
+    const dz = $('drop-zone');
+    const fi = $('file-input');
+    dz.addEventListener('click', ()=>fi.click());
+    dz.addEventListener('dragover', e=>{ e.preventDefault(); dz.style.borderColor='#7ab0c8'; dz.style.background='#1c2c38'; dz.style.boxShadow='0 0 0 3px #7ab0c822'; });
+    dz.addEventListener('dragleave', ()=>{ dz.style.borderColor='#32321e'; dz.style.background='#1c1c12'; dz.style.boxShadow='none'; });
+    dz.addEventListener('drop', e=>{ e.preventDefault(); dz.style.borderColor='#32321e'; dz.style.background='#1c1c12'; dz.style.boxShadow='none'; handleFiles(e.dataTransfer.files); });
+    fi.addEventListener('change', e=>handleFiles(e.target.files));
+  }
+  $('organize-btn').addEventListener('click', organizeNote);
+}
+
+function updateOrganizeBtn() {
+  const btn = $('organize-btn');
+  if(!btn) return;
+  const ready = currentMode==='handwriting'?canvasHas:currentMode==='upload'?uploadFiles.length>0:rawInput.trim().length>0;
+  btn.disabled = !ready;
+}
+
+// ── Voice ──────────────────────────────────────────────────────────────────
+function stopMic() {
+  if(recObj) { try{ recObj.stop(); }catch(e){} recObj=null; }
+  isRecording = false;
+  const btn = $('mic-btn');
+  if(btn) { btn.style.background='#c8a96e'; btn.textContent='🎤'; btn.classList.remove('pulse'); }
+  const st = $('mic-status');
+  if(st) st.textContent = 'Tap to start';
+  // Clear blink on interim placeholder
+  const vi = $('voice-interim');
+  if(vi) { vi.className=''; vi.style.fontStyle='italic'; }
+}
+
+function toggleVoice() {
+  if(isRecording) {
+    stopMic();
+    return;
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if(!SR){ showErr('Voice needs Chrome or Safari on iOS 15+.'); return; }
+  recObj = new SR();
+  recObj.continuous = true;
+  recObj.interimResults = true;
+  recObj.lang = 'en-US';
+
+  recObj.onresult = e => {
+    let finalText = '';
+    let interimText = '';
+    for(let i = 0; i < e.results.length; i++) {
+      if(e.results[i].isFinal) {
+        finalText += e.results[i][0].transcript;
+      } else {
+        interimText += e.results[i][0].transcript;
+      }
+    }
+    // rawInput only stores committed final text so AI gets clean content on stop
+    if(finalText) rawInput = finalText;
+    const vf = $('voice-final');
+    const vi = $('voice-interim');
+    if(vf) vf.textContent = finalText;
+    if(vi) {
+      vi.textContent = interimText || '🔴 Listening…';
+      vi.className = interimText ? '' : 'blink';
+    }
+    // Enable organize button as soon as we have any speech (final or interim)
+    if(finalText || interimText) updateOrganizeBtn();
+  };
+
+  recObj.onerror = e => {
+    showErr('Mic error: ' + e.error);
+    stopMic();
+  };
+
+  recObj.onend = () => {
+    // Only auto-reset UI if we didn't manually stop
+    if(isRecording) stopMic();
+  };
+
+  recObj.start();
+  isRecording = true;
+  const btn = $('mic-btn');
+  if(btn) { btn.style.background='#c0392b'; btn.textContent='⏹'; btn.classList.add('pulse'); }
+  const st = $('mic-status');
+  if(st) st.textContent = 'Recording… tap to stop';
+  const vi = $('voice-interim');
+  if(vi) { vi.textContent='🔴 Listening…'; vi.className='blink'; }
+}
+
+// ── Canvas ─────────────────────────────────────────────────────────────────
+let canvasState = { tool:'pen', size:4, color:'#f5edd6', strokes:[], drawing:false, points:[] };
+
+function initCanvas() {
+  const cv   = $('draw-canvas');
+  const wrap = $('canvas-wrap');
+  const W    = wrap.offsetWidth;
+  const H    = 280;
+  const dpr  = devicePixelRatio||1;
+  cv.width   = W*dpr; cv.height = H*dpr;
+  cv.style.width=W+'px'; cv.style.height=H+'px';
+  const ctx  = cv.getContext('2d');
+  ctx.setTransform(1,0,0,1,0,0); ctx.scale(dpr,dpr);
+  ctx.fillStyle='#1a1a10'; ctx.fillRect(0,0,W,H);
+  // ruled lines
+  ctx.strokeStyle='rgba(255,255,255,.05)'; ctx.lineWidth=1;
+  for(let y=40;y<H;y+=36){ctx.beginPath();ctx.moveTo(14,y);ctx.lineTo(W-14,y);ctx.stroke();}
+  ctx.strokeStyle='rgba(200,100,100,.12)';
+  ctx.beginPath();ctx.moveTo(48,0);ctx.lineTo(48,H);ctx.stroke();
+  canvasState.strokes=[];
+  canvasHas=false; canvasImg=null;
+  $('canvas-hint').style.display='flex';
+  updateOrganizeBtn();
+
+  // Remove any previous overlay to prevent stacking multiple listeners
+  const oldOverlay = wrap.querySelector('.canvas-overlay');
+  if(oldOverlay) oldOverlay.remove();
+  const overlay = document.createElement('div');
+  overlay.className = 'canvas-overlay';
+  overlay.style.cssText='position:absolute;inset:0;touch-action:none;cursor:crosshair;';
+  wrap.appendChild(overlay);
+
+  overlay.addEventListener('pointerdown', e=>{ e.preventDefault(); overlay.setPointerCapture(e.pointerId); cStart(e,cv); });
+  overlay.addEventListener('pointermove', e=>{ e.preventDefault(); cMove(e,cv); });
+  overlay.addEventListener('pointerup',   ()=>cEnd(cv));
+  overlay.addEventListener('pointerleave',()=>cEnd(cv));
+
+  // toolbar events
+  document.querySelectorAll('.tool-btn').forEach(b=>b.addEventListener('click',()=>{
+    canvasState.tool=b.dataset.tool;
+    document.querySelectorAll('.tool-btn').forEach(x=>{ x.style.background='none'; x.style.color='#7a7a62'; });
+    b.style.background='#c8a96e'; b.style.color='#111108';
+    overlay.style.cursor=canvasState.tool==='eraser'?'cell':'crosshair';
+  }));
+  document.querySelectorAll('.color-btn').forEach(b=>b.addEventListener('click',()=>{
+    canvasState.color=b.dataset.color;
+    document.querySelectorAll('.color-btn').forEach(x=>x.style.border='2px solid #32321e');
+    b.style.border='2.5px solid #c8a96e';
+    $('pen-preview').style.background=b.dataset.color;
+  }));
+  $('pen-size').addEventListener('input',e=>{
+    canvasState.size=+e.target.value;
+    $('pen-preview').style.width=Math.max(6,canvasState.size*2)+'px';
+    $('pen-preview').style.height=Math.max(6,canvasState.size*2)+'px';
+  });
+  $('undo-btn').addEventListener('click',()=>{
+    if(!canvasState.strokes.length) return;
+    const snap=canvasState.strokes.pop();
+    cv.getContext('2d').putImageData(snap,0,0);
+    if(!canvasState.strokes.length){canvasHas=false;canvasImg=null;$('canvas-hint').style.display='flex';}
+    else canvasImg=cv.toDataURL('image/png');
+    updateOrganizeBtn();
+  });
+  $('clear-btn').addEventListener('click',()=>initCanvas());
+}
+
+function getPos(e, cv) {
+  const r=cv.getBoundingClientRect(), s=e.touches?.length?e.touches[0]:e;
+  return {x:s.clientX-r.left, y:s.clientY-r.top};
+}
+function cStart(e,cv){
+  canvasState.drawing=true;
+  const pos=getPos(e,cv), ctx=cv.getContext('2d');
+  canvasState.strokes.push(ctx.getImageData(0,0,cv.width,cv.height));
+  canvasState.points=[pos];
+  const isE=canvasState.tool==='eraser';
+  ctx.save(); ctx.fillStyle=isE?'#1a1a10':canvasState.color;
+  ctx.globalCompositeOperation=isE?'destination-out':'source-over';
+  ctx.beginPath(); ctx.arc(pos.x,pos.y,isE?canvasState.size*3.5:canvasState.size*.7,0,Math.PI*2); ctx.fill(); ctx.restore();
+}
+function cMove(e,cv){
+  if(!canvasState.drawing) return;
+  const pos=getPos(e,cv), last=canvasState.points[canvasState.points.length-1];
+  if((pos.x-last.x)**2+(pos.y-last.y)**2<0.25) return;
+  canvasState.points.push(pos);
+  const ctx=cv.getContext('2d'), pts=canvasState.points;
+  if(canvasState.strokes.length) ctx.putImageData(canvasState.strokes[canvasState.strokes.length-1],0,0);
+  const isE=canvasState.tool==='eraser';
+  ctx.save(); ctx.strokeStyle=isE?'#1a1a10':canvasState.color;
+  ctx.lineWidth=isE?canvasState.size*7:canvasState.size;
+  ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.globalCompositeOperation=isE?'destination-out':'source-over';
+  ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y);
+  if(pts.length === 2) {
+    // Only 2 points — straight line, Bezier loop would be a no-op
+    ctx.lineTo(pts[1].x,pts[1].y);
+  } else {
+    // Catmull-Rom → cubic Bezier smoothing (needs ≥3 points)
+    for(let i=1;i<pts.length-1;i++){
+      const p0=pts[Math.max(0,i-1)], p1=pts[i], p2=pts[i+1], p3=pts[Math.min(pts.length-1,i+2)];
+      const cp1x=p1.x+(p2.x-p0.x)/6, cp1y=p1.y+(p2.y-p0.y)/6;
+      const cp2x=p2.x-(p3.x-p1.x)/6, cp2y=p2.y-(p3.y-p1.y)/6;
+      ctx.bezierCurveTo(cp1x,cp1y,cp2x,cp2y,p2.x,p2.y);
+    }
+    ctx.lineTo(pts[pts.length-1].x,pts[pts.length-1].y);
+  }
+  ctx.stroke(); ctx.restore();
+}
+function cEnd(cv){
+  if(!canvasState.drawing) return;
+  canvasState.drawing=false; canvasState.points=[];
+  canvasHas=true; canvasImg=cv.toDataURL('image/png');
+  $('canvas-hint').style.display='none';
+  updateOrganizeBtn();
+}
+
+// ── Upload ─────────────────────────────────────────────────────────────────
+function handleFiles(files) {
+  const arr = Array.from(files).slice(0,5-uploadFiles.length);
+  let pending = arr.length;
+  if(!pending) return;
+  arr.forEach(file=>{
+    if(!file.type.startsWith('image/')){ showErr('Only image files supported.'); pending--; return; }
+    if(file.size>10*1024*1024){ showErr('File too large — max 10MB.'); pending--; return; }
+    const r=new FileReader();
+    r.onload=e=>{
+      uploadFiles.push({name:file.name, base64:e.target.result.split(',')[1], preview:e.target.result, type:file.type});
+      pending--; if(pending===0){renderFileList(); updateOrganizeBtn();}
+    };
+    r.readAsDataURL(file);
+  });
+}
+function renderFileList() {
+  const el=$('file-list'); if(!el) return;
+  el.innerHTML = uploadFiles.map((f,i)=>`<div style="display:flex;align-items:center;gap:12px;background:#252518;border-radius:12px;padding:10px 12px;border:1px solid #32321e;margin-bottom:8px;">
+    <img src="${f.preview}" style="width:48px;height:48px;border-radius:8px;object-fit:cover;flex-shrink:0;"/>
+    <div style="flex:1;min-width:0;"><p style="font-size:13px;color:#f5edd6;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.name)}</p><p style="font-size:11px;color:#7a7a62;">Ready</p></div>
+    <button onclick="uploadFiles.splice(${i},1);renderFileList();updateOrganizeBtn();" style="width:28px;height:28px;border-radius:8px;background:#1c1c12;color:#7a7a62;font-size:14px;">×</button>
+  </div>`).join('');
+  if(uploadFiles.length<5) el.innerHTML += `<button onclick="$('file-input').click()" style="width:100%;padding:10px;border-radius:12px;border:1px dashed #32321e;color:#7a7a62;font-size:13px;background:none;">+ Add more files</button>`;
+}
+
+// ── Organize ──────────────────────────────────────────────────────────────
+function showErr(msg){ const el=$('err-box'); if(el){el.textContent=msg;el.style.display='block';} }
+function hideErr(){    const el=$('err-box'); if(el) el.style.display='none'; }
+function showLoading(msg){ const el=$('loading-box'); if(el){$('loading-msg').textContent=msg;el.style.display='flex';} }
+function hideLoading(){    const el=$('loading-box'); if(el) el.style.display='none'; }
+
+async function organizeNote() {
+  hideErr(); showLoading('Organizing…');
+  $('organize-btn').disabled=true;
+  let rawText='', transcribed='';
+  try {
+    if(currentMode==='handwriting') {
+      if(!canvasImg){ showErr('Draw something first.'); hideLoading(); return; }
+      showLoading('🔍 Reading your handwriting…');
+      transcribed = await geminiVision(canvasImg.split(',')[1], 'Transcribe all handwritten text in this image. Output only the raw transcribed text, nothing else. Mark unclear words with [?].');
+      transcribed = transcribed.trim();
+      if(!transcribed){ showErr("Couldn't read handwriting — try writing more clearly or darker."); hideLoading(); $('organize-btn').disabled=false; return; }
+      rawText=transcribed;
+    } else if(currentMode==='upload') {
+      if(!uploadFiles.length){ showErr('Upload at least one file.'); hideLoading(); return; }
+      showLoading('📎 Reading your files…');
+      let allText='';
+      for(let i=0;i<uploadFiles.length;i++){
+        const t = await geminiVision(uploadFiles[i].base64, `Extract ALL text visible in this image. File: "${uploadFiles[i].name}". Output only the raw text. Mark unclear words with [?].`, uploadFiles[i].type||'image/jpeg');
+        allText += (i>0?'\n\n---\n\n':'')+`[From: ${uploadFiles[i].name}]\n${t.trim()}`;
+      }
+      rawText=allText; transcribed=allText;
+    } else {
+      rawText = rawInput.trim();
+      if(!rawText){ showErr('Add some notes first.'); hideLoading(); $('organize-btn').disabled=false; return; }
+    }
+    showLoading('✦ Organizing your notes…');
+    const result = await geminiText(
+      'You are an expert note organizer. Transform rough notes into a clear, structured document.\nRules: First line must be TITLE: [short title]. Then blank line. Then organized content with ## headings and • bullets. Add brief plain-language explanations only where truly needed. Do not add information not in the original.',
+      'Organize these notes:\n\n'+rawText
+    );
+    const tMatch = result.match(/^TITLE:\s*(.+)/m);
+    const title  = tMatch ? tMatch[1].trim() : 'Untitled Note';
+    const organized = result.replace(/^TITLE:\s*.+\n?/m,'').trim();
+    const note = { id:Date.now(), title, raw:rawText, organized, createdAt:new Date(), mode:currentMode, alarm:null,
+      ...(currentMode==='handwriting' && {cImg:canvasImg, transcribed}),
+      ...(transcribed && currentMode!=='handwriting' && {transcribed}),
+    };
+    S.notes.unshift(note);
+    saveLocal();
+    pushCloud();
+    hideLoading();
+    navigate('home');
+    setTimeout(()=>showToast('✅ Note saved!'), 100);
+  } catch(e) {
+    showErr('Failed: '+(e.message||'Check your API key and internet.'));
+    hideLoading();
+    $('organize-btn').disabled=false;
+  }
+}
+
+// ── Attach events ─────────────────────────────────────────────────────────
+function attachHomeEvents() {
+  $('new-note-btn').addEventListener('click', ()=>navigate('newnote'));
+  $('settings-btn').addEventListener('click', settingsSheet);
+  $('streak-btn').addEventListener('click', streakSheet);
+  const su = $('setup-sync-btn');
+  if(su) su.addEventListener('click', ()=>navigate('sync'));
+
+  document.querySelectorAll('.note-card').forEach(btn=>{
+    btn.addEventListener('click', e=>{
+      // Don't open detail if an action button inside the card was clicked
+      if(e.target.closest('.note-action')) return;
+      const id = +btn.dataset.noteid;
+      const note = S.notes.find(n=>n.id===id);
+      if(!note) return;
+      const ms = recordRead();
+      navigate('detail', note);  // must pass note — navigate() sets S.activeNote
+      if(ms && ms!==true) setTimeout(()=>showMilestone(ms), 400);
+    });
+  });
+
+  document.querySelectorAll('.note-action').forEach(btn=>{
+    btn.addEventListener('click', e=>{
+      e.stopPropagation();
+      const id     = +btn.dataset.noteid;
+      const action = btn.dataset.action;
+      if(action==='delete') {
+        S.notes = S.notes.filter(n=>n.id!==id);
+        saveLocal(); pushCloud(); render();
+      } else if(action==='alarm') {
+        alarmSheet(id);
+      } else if(action==='read') {
+        const note = S.notes.find(n=>n.id===id);
+        if(note) toggleReadAloud(note);
+      }
+    });
+  });
+
+  $('search-input').addEventListener('input', e=>{
+    const q = e.target.value.toLowerCase();
+    document.querySelectorAll('.note-card').forEach(card=>{
+      const id   = +card.dataset.noteid;
+      const note = S.notes.find(n=>n.id===id);
+      if(!note) return;
+      const match = !q || note.title.toLowerCase().includes(q) || note.organized.toLowerCase().includes(q);
+      card.closest('.pop').style.display = match ? '' : 'none';
+    });
+  });
+}
+
+function attachNewNoteEvents() {
+  $('back-btn').addEventListener('click', ()=>{
+    // Stop mic if recording before navigating away
+    if(isRecording) stopMic();
+    currentMode=null; rawInput=''; uploadFiles=[]; canvasHas=false; canvasImg=null;
+    navigate('home');
+  });
+  document.querySelectorAll('.mode-pick').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      // Stop any active mic if switching modes
+      if(isRecording) stopMic();
+      switchToMode(btn.dataset.mode);
+    });
+  });
+}
+
+function attachDetailEvents() {
+  $('back-btn').addEventListener('click', ()=>navigate('home'));
+  $('detail-read').addEventListener('click', ()=>{ if(S.activeNote) toggleReadAloud(S.activeNote); });
+  $('detail-alarm').addEventListener('click', ()=>{ if(S.activeNote) alarmSheet(S.activeNote.id); });
+  $('detail-expand').addEventListener('click', ()=>{ if(S.activeNote) expandNoteWithAI(S.activeNote); });
+  $('detail-delete').addEventListener('click', ()=>{
+    if(!S.activeNote) return;
+    S.notes = S.notes.filter(n=>n.id!==S.activeNote.id);
+    saveLocal(); pushCloud(); navigate('home');
+  });
+  $('detail-edit').addEventListener('click', ()=>{
+    const content = $('detail-content');
+    if(!content || !S.activeNote) return;
+    const current = S.activeNote.organized;
+    content.innerHTML = `<textarea style="width:100%;min-height:240px;background:#1c1c12;border:1.5px solid #c8a96e;border-radius:14px;padding:14px;color:#f5edd6;font-size:15px;line-height:1.8;">${esc(current)}</textarea>
+      <div style="display:flex;gap:10px;margin-top:12px;">
+        <button id="edit-cancel" class="btn-outline" style="flex:1;">Cancel</button>
+        <button id="edit-save" class="btn-gold" style="flex:2;">✓ Save</button>
+      </div>`;
+    $('edit-cancel').addEventListener('click', ()=>navigate('detail', S.activeNote));
+    $('edit-save').addEventListener('click', ()=>{
+      const val = content.querySelector('textarea').value;
+      const idx = S.notes.findIndex(n=>n.id===S.activeNote.id);
+      if(idx>=0){ S.notes[idx].organized=val; S.activeNote=S.notes[idx]; saveLocal(); pushCloud(); }
+      navigate('detail', S.activeNote);
+    });
+  });
+}
+
+function attachOnboardEvents() {
+  const key = $('ob-key');
+  const btn = $('ob-btn');
+  const err = $('ob-err');
+  key.addEventListener('input', ()=>{ key.style.borderColor=key.value?'#c8a96e99':'#32321e'; });
+  btn.addEventListener('click', async()=>{
+    const k=key.value.trim();
+    if(!k){ err.textContent='Please paste your API key.'; err.style.display='block'; return; }
+    btn.disabled=true; btn.textContent='Verifying…'; err.style.display='none';
+    try {
+      const r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI}:generateContent?key=${k}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:[{parts:[{text:'Hi'}]}],generationConfig:{maxOutputTokens:5}})});
+      const d=await r.json();
+      if(!r.ok) throw new Error(d?.error?.message||'Invalid key');
+      S.apiKey=k; localStorage.setItem('nb_api_key',k);
+      navigate('home');
+    } catch(e){ err.textContent='❌ '+(e.message||'Invalid key'); err.style.display='block'; btn.disabled=false; btn.textContent='Get Started →'; }
+  });
+}
+
+function showBinIdSheet(binId) {
+  showOverlay(`<div class="sheet">
+    <div class="sheet-handle"><div class="sheet-handle-bar"></div></div>
+    <div style="padding:8px 24px 0;display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+      <span style="font-size:17px;font-weight:700;">✅ Sync Connected!</span>
+      <button onclick="closeOverlay()" style="color:#7a7a62;font-size:20px;">×</button>
+    </div>
+    <div style="padding:0 24px;">
+      <div style="background:#3d7a5215;border:1px solid #3d7a5233;border-radius:12px;padding:14px;margin-bottom:16px;display:flex;align-items:center;gap:10px;">
+        <span style="font-size:20px;">☁️</span>
+        <span style="font-size:14px;color:#5aab72;font-weight:600;">Your notes are now syncing!</span>
+      </div>
+      <p style="font-size:14px;color:#f5edd6;font-weight:600;margin-bottom:6px;">To sync on another device:</p>
+      <p style="font-size:13px;color:#7a7a62;margin-bottom:14px;line-height:1.5;">Go to ⚙️ Settings → Set Up Sync → enter your Master Key + paste this Bin ID:</p>
+      <div style="background:#1c1c12;border:1.5px solid #c8a96e44;border-radius:12px;padding:14px;margin-bottom:12px;">
+        <div style="font-size:11px;color:#7a7a62;margin-bottom:6px;letter-spacing:.06em;text-transform:uppercase;">Your Bin ID</div>
+        <div id="bin-id-text" style="font-family:'JetBrains Mono',monospace;font-size:13px;color:#c8a96e;word-break:break-all;line-height:1.6;">${binId}</div>
+      </div>
+      <button id="copy-bin-id" class="btn-gold" style="margin-bottom:8px;">📋 Copy Bin ID</button>
+      <button onclick="closeOverlay()" class="btn-outline">Done</button>
+    </div>
+  </div>`);
+  document.getElementById('copy-bin-id').addEventListener('click', ()=>{
+    navigator.clipboard.writeText(binId).then(()=>{
+      document.getElementById('copy-bin-id').textContent = '✅ Copied!';
+      setTimeout(()=>{ const b=document.getElementById('copy-bin-id'); if(b) b.textContent='📋 Copy Bin ID'; }, 2000);
+    }).catch(()=>{
+      // Fallback: select the text
+      const el = document.getElementById('bin-id-text');
+      const range = document.createRange(); range.selectNodeContents(el);
+      window.getSelection().removeAllRanges(); window.getSelection().addRange(range);
+    });
+  });
+}
+
+function attachSyncEvents() {
+  $('sync-back').addEventListener('click', ()=>navigate('home'));
+  $('sync-skip').addEventListener('click', ()=>navigate('home'));
+  const keyEl   = $('sync-key');
+  const binIdEl = $('sync-binid');
+  const btn     = $('sync-btn');
+  const err     = $('sync-err');
+
+  btn.addEventListener('click', async()=>{
+    const k  = keyEl.value.trim();
+    const bid = binIdEl.value.trim();
+    if(!k){ err.textContent='Paste your Master Key first.'; err.style.display='block'; return; }
+    btn.disabled=true; btn.textContent='Connecting…'; err.style.display='none';
+    try {
+      await jbTest(k);
+      let id;
+      if(bid) {
+        // User provided a Bin ID — verify it works
+        await jbRead(k, bid);  // will throw if invalid
+        id = bid;
+      } else {
+        // First device — create a fresh bin
+        id = await jbCreateBin(k);
+      }
+      S.jbKey=k; S.jbBinId=id;
+      localStorage.setItem('nb_jb_key',k); localStorage.setItem('nb_jb_bin',id);
+      try { await pullCloud(); } catch{}
+      navigate('home');
+      // Show the bin ID prominently so user can copy it to other devices
+      setTimeout(()=>{
+        showBinIdSheet(id);
+      }, 300);
+    } catch(e){
+      err.textContent='❌ '+(e.message||'Check your key/Bin ID and try again.');
+      err.style.display='block'; btn.disabled=false; btn.textContent='Connect & Sync ☁️';
+    }
+  });
+}
+
+// ── Expand with AI ───────────────────────────────────────────────────────
+async function expandNoteWithAI(note) {
+  if(!S.apiKey) { showToast('⚠️ Set your Gemini API key in Settings first.'); return; }
+  const btn = $('detail-expand');
+  const statusEl = $('detail-expand-status');
+  if(btn) { btn.disabled=true; btn.style.opacity='0.5'; }
+  if(statusEl) { statusEl.style.display='flex'; }
+  try {
+    const expanded = await geminiText(
+      'You are an expert explainer and educator. Your job is to enrich an existing note by adding deeper explanations, relevant examples, background context, and practical takeaways — without removing or contradicting anything already written. Keep the original structure and headings. Add clearly labelled sub-sections for new content such as "💡 Deeper Explanation", "📌 Example", or "🔍 Context" where appropriate. Write in a clear, engaging, conversational style.',
+      'Here is the existing note to expand upon:\n\n' + note.organized
+    );
+    const idx = S.notes.findIndex(n=>n.id===note.id);
+    if(idx>=0) {
+      S.notes[idx].organized = expanded;
+      S.activeNote = S.notes[idx];
+      saveLocal();
+      pushCloud();
+    }
+    navigate('detail', S.activeNote);
+    setTimeout(()=>showToast('✦ Note expanded with AI!'), 100);
+  } catch(e) {
+    showToast('❌ Failed to expand: ' + (e.message || 'Check your API key.'));
+    if(btn) { btn.disabled=false; btn.style.opacity='1'; }
+    if(statusEl) { statusEl.style.display='none'; }
+  }
+}
+
+// ── Read aloud ────────────────────────────────────────────────────────────
+function toggleReadAloud(note) {
+  if(S.readingId===note.id){ window.speechSynthesis.cancel(); S.readingId=null; render(); return; }
+  window.speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(note.title+'. '+(note.organized||'').replace(/#{1,6}\s/g,'').replace(/•/g,''));
+  u.rate=0.9;
+  u.onend=u.onerror=()=>{ S.readingId=null; if(S.screen==='home'||S.screen==='detail') render(); };
+  window.speechSynthesis.speak(u);
+  S.readingId=note.id;
+  const ms=recordRead();
+  if(ms&&ms!==true) setTimeout(()=>showMilestone(ms),400);
+}
+
+function showMilestone(count) {
+  const LABELS={3:'First Spark ✨',7:'On Fire 🔥',14:'Electrified ⚡',30:'Diamond Mind 💎',50:'Unstoppable 🚀',100:'Legend 🏆'};
+  let el=document.querySelector('.milestone-toast');
+  if(el) el.remove();
+  el=document.createElement('div');
+  el.className='milestone-toast milestone';
+  el.style.cssText='position:absolute;top:80px;left:16px;right:16px;z-index:95;background:linear-gradient(135deg,#2a1f08,#1e1708);border:1px solid #ff8c0066;border-radius:20px;padding:18px 20px;box-shadow:0 12px 40px rgba(200,100,0,.4);display:flex;align-items:center;gap:14px;';
+  el.innerHTML=`<div style="font-size:42px;flex-shrink:0;">${streakEmoji(count)}</div>
+    <div style="flex:1;"><div style="font-size:13px;color:#ff8c00;font-weight:700;margin-bottom:3px;">🎉 Milestone!</div><div style="font-family:'Playfair Display',serif;font-size:17px;font-weight:700;color:#ffb347;">${LABELS[count]||count+'-day streak'}</div></div>
+    <button onclick="this.parentElement.remove()" style="color:#7a7a62;font-size:20px;flex-shrink:0;">×</button>`;
+  $('overlay-root').appendChild(el);
+  setTimeout(()=>el.remove(),5000);
+}
+
+// Pull sync on tab/app resume — visibilitychange works on mobile, focus works on desktop
+document.addEventListener('visibilitychange', async()=>{
+  if(document.visibilityState==='visible' && S.jbKey && S.jbBinId) {
+    await pullCloud();
+    if(S.screen==='home') render();
+  }
+});
+window.addEventListener('focus', async()=>{
+  if(S.jbKey && S.jbBinId) {
+    await pullCloud();
+    if(S.screen==='home') render();
+  }
+});
+
+// ── Boot ──────────────────────────────────────────────────────────────────
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+S.screen = S.apiKey ? 'home' : 'onboard';
+render();
+</script>
+</body>
+</html>

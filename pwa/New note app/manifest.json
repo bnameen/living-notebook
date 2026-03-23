@@ -1,0 +1,17 @@
+{
+  "name": "Enhanced Note App",
+  "short_name": "NoteApp",
+  "description": "Rich text notes with tags, search, and categories",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f0f1a",
+  "theme_color": "#7c3aed",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'><rect width='192' height='192' rx='32' fill='%237c3aed'/><text x='96' y='130' font-size='100' text-anchor='middle'>📝</text></svg>",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    }
+  ]
+}
